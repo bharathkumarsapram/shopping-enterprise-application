@@ -1,16 +1,60 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CopyPlus, PackageSearch, Activity, DollarSign } from "lucide-react";
+import { CopyPlus, PackageSearch, Activity, IndianRupee, RefreshCw } from "lucide-react";
+import { formatCurrency } from "@/lib/currency";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { SalesService } from "@/services/salesService";
 import { ProductService } from "@/services/productService";
-import { getErrorMessage } from "@/lib/utils";
+import { getErrorMessage, cn } from "@/lib/utils";
+import { syncEngine } from "@/core/sync/syncEngine";
+import { db } from "@/core/db/dexie";
+import { useLiveQuery } from "dexie-react-hooks";
+import { toast } from "sonner";
 
 export default function DashboardPage() {
   const [salesTotal, setSalesTotal] = useState(0);
   const [salesCount, setSalesCount] = useState(0);
   const [productsCount, setProductsCount] = useState(0);
+  const [isSyncing, setIsSyncing] = useState(false);
+
+  const pendingSyncCount = useLiveQuery(
+    () => db.sync_queue.where('status').equals('pending').count(),
+    []
+  ) ?? 0;
+
+  const handleSync = async () => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      toast.error("You are offline. Please connect to the internet to sync.");
+      return;
+    }
+
+    if (pendingSyncCount === 0) {
+      toast.info("All data is up to date.");
+      return;
+    }
+
+    setIsSyncing(true);
+    const toastId = toast.loading("Syncing data to cloud...");
+    
+    try {
+      await syncEngine.syncNow();
+      
+      // Since syncNow might stop if a task fails, we check again
+      const remainingCount = await db.sync_queue.where('status').equals('pending').count();
+      
+      if (remainingCount === 0) {
+        toast.success("All data synced successfully!", { id: toastId });
+      } else {
+        toast.warning(`Sync partially completed. ${remainingCount} items remaining.`, { id: toastId });
+      }
+    } catch (error) {
+      toast.error(`Sync failed: ${getErrorMessage(error)}`, { id: toastId });
+    } finally {
+      setIsSyncing(false);
+    }
+  };
 
   useEffect(() => {
     // Load local stats
@@ -33,17 +77,41 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-3xl font-bold tracking-tight">Overview</h2>
+        <div>
+          <h2 className="text-3xl font-bold tracking-tight">Overview</h2>
+          <p className="text-muted-foreground">Welcome back to your shop dashboard.</p>
+        </div>
+        
+        <div className="flex items-center gap-3">
+          {pendingSyncCount > 0 && (
+            <div className="text-xs font-medium px-2.5 py-1 bg-amber-100 text-amber-800 rounded-full animate-pulse border border-amber-200">
+              {pendingSyncCount} items pending sync
+            </div>
+          )}
+          
+          <Button 
+            onClick={handleSync} 
+            disabled={isSyncing}
+            variant="outline"
+            className={cn(
+              "shadow-sm transition-all",
+              pendingSyncCount > 0 && "border-amber-500 text-amber-700 hover:bg-amber-50 hover:text-amber-800"
+            )}
+          >
+            <RefreshCw className={cn("w-4 h-4 mr-2", isSyncing && "animate-spin")} />
+            {isSyncing ? "Syncing..." : "Sync Now"}
+          </Button>
+        </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card className="bg-gradient-to-br from-teal-500 to-emerald-600 text-white shadow-md border-0">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
             <CardTitle className="text-sm font-medium">Today&apos;s Revenue</CardTitle>
-            <DollarSign className="w-5 h-5 opacity-75" />
+            <IndianRupee className="w-5 h-5 opacity-75" />
           </CardHeader>
           <CardContent>
-            <div className="text-3xl font-bold">${salesTotal.toFixed(2)}</div>
+            <div className="text-3xl font-bold">{formatCurrency(salesTotal)}</div>
             <p className="text-xs opacity-75 mt-1">Total revenue recorded today</p>
           </CardContent>
         </Card>

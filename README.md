@@ -90,8 +90,19 @@ Create a `.env.local` file at the root of the project with your Supabase credent
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=your-supabase-url
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-supabase-anon-key
 ```
+
+### Database Initialization
+Before running the application, you must set up the database schema in your Supabase project:
+
+1.  Open your **Supabase Dashboard**.
+2.  Navigate to the **SQL Editor**.
+3.  Copy the contents of `supabase/schema.sql`.
+4.  Paste it into the SQL Editor and click **Run**.
+
+> [!NOTE]  
+> The application uses a **local-first** approach. Data is stored in IndexedDB with a `sync_status` field. This field is automatically stripped by the `SyncEngine` before sending data to Supabase, keeping your cloud database schema simple and clean.
 
 ### Installation & Execution
 

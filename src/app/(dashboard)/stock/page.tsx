@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Package, Plus } from "lucide-react";
+import { useState } from "react";
+import { useLiveQuery } from "dexie-react-hooks";
+import { Package, Plus, Edit } from "lucide-react";
 import { StockService } from "@/services/stockService";
-import { ProductService } from "@/services/productService";
-import { Product } from "@/core/db/dexie";
+import { db, Product } from "@/core/db/dexie";
+import { EditProductDialog } from "@/components/views/products/EditProductDialog";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,32 +14,27 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { getErrorMessage } from "@/lib/utils";
 
 export default function StockPage() {
-  const [products, setProducts] = useState<Product[]>([]);
+  const products = useLiveQuery(() => db.products.toArray()) || [];
   const [isOpen, setIsOpen] = useState(false);
   const [selectedProductId, setSelectedProductId] = useState("");
   const [quantity, setQuantity] = useState("");
+  const [isEditOpen, setIsEditOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
 
-  const loadProducts = async () => {
-    const data = await ProductService.getAllProducts();
-    setProducts(data);
+  const handleEditClick = (product: Product) => {
+    setEditingProduct(product);
+    setIsEditOpen(true);
   };
 
-  useEffect(() => {
-    ProductService.getAllProducts().then(data => {
-      setProducts(data);
-    });
-  }, []);
-
-  const handleStockAdd = async (e: React.SubmitEvent) => {
+  const handleStockAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedProductId || !quantity) return;
 
     try {
-      await StockService.addStock(selectedProductId, parseInt(quantity));
+      await StockService.addStock(selectedProductId, Number.parseInt(quantity));
       setIsOpen(false);
       setQuantity("");
       setSelectedProductId("");
-      loadProducts();
     } catch (err: unknown) {
       alert("Error: " + getErrorMessage(err));
     }
@@ -85,7 +81,7 @@ export default function StockPage() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {products.map(product => (
+        {products?.map(product => (
           <Card key={product.id} className="overflow-hidden">
             <CardContent className="p-6 flex items-center justify-between">
               <div className="flex items-center space-x-4">
@@ -93,12 +89,29 @@ export default function StockPage() {
                   <Package className="h-6 w-6" />
                 </div>
                 <div>
-                  <h3 className="font-semibold text-lg">{product.name}</h3>
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-semibold text-lg">{product.name}</h3>
+                    {product.sync_status !== 'synced' && (
+                      <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-600/20">
+                        Pending Sync
+                      </span>
+                    )}
+                  </div>
                   <p className="text-sm text-slate-500">Current Inventory</p>
                 </div>
               </div>
-              <div className="text-3xl font-bold">
-                {product.stock}
+              <div className="flex items-center gap-4">
+                <div className="text-3xl font-bold">
+                  {product.stock}
+                </div>
+                <Button 
+                  variant="ghost" 
+                  size="icon" 
+                  onClick={() => handleEditClick(product)}
+                  className="text-slate-400 hover:text-teal-600"
+                >
+                  <Edit className="h-4 w-4" />
+                </Button>
               </div>
             </CardContent>
           </Card>
@@ -110,6 +123,13 @@ export default function StockPage() {
           </div>
         )}
       </div>
+
+      <EditProductDialog 
+        product={editingProduct}
+        open={isEditOpen}
+        onOpenChange={setIsEditOpen}
+        onSuccess={() => {}}
+      />
     </div>
   );
 }
