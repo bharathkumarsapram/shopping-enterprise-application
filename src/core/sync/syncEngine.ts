@@ -112,8 +112,8 @@ class SyncEngine {
       .where('entity').equals('products')
       .filter(
         t => t.operation === 'INSERT' &&
-        (t.payload as { id: string }).id === product_id &&
-        (t.status === 'pending' || t.status === 'failed')
+          (t.payload as { id: string }).id === product_id &&
+          (t.status === 'pending' || t.status === 'failed')
       )
       .first();
 
@@ -143,11 +143,11 @@ class SyncEngine {
       if (!dependencyMet) return false;
 
       console.log(`Syncing ${operation} on ${entity}...`, payload.id);
-      
+
       // Strip local-only fields before sending to Supabase
       const supabasePayload = { ...(payload as Record<string, unknown>) };
       delete supabasePayload.sync_status;
-      
+
       let error = null;
 
       if (operation === 'INSERT') {
@@ -187,12 +187,12 @@ class SyncEngine {
     } catch (error: unknown) {
       const msg = getErrorMessage(error);
       console.error(`Task ${task.id} (${task.entity} ${task.operation}) failed:`, msg);
-      
+
       await db.sync_queue.update(task.id, {
         retry_count: task.retry_count + 1,
         status: task.retry_count >= 5 ? 'failed' : 'pending'
       });
-      
+
       return false;
     }
   }

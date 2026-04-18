@@ -10,6 +10,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { ProductService } from "@/services/productService";
 import { Product } from "@/core/db/dexie";
 import { toast } from "sonner";
+import { useLiveQuery } from "dexie-react-hooks";
+import { db } from "@/core/db/dexie";
+import { Combobox } from "@/components/ui/combobox";
 
 const ProductSchema = Yup.object().shape({
   name: Yup.string()
@@ -26,6 +29,8 @@ const ProductSchema = Yup.object().shape({
   image: Yup.string()
     .url("Please enter a valid URL (e.g. https://i.ibb.co/...)")
     .optional(),
+  category_id: Yup.string().optional(),
+  subcategory: Yup.string().optional(),
 });
 
 interface EditProductDialogProps {
@@ -36,6 +41,8 @@ interface EditProductDialogProps {
 }
 
 export function EditProductDialog({ product, onSuccess, open, onOpenChange }: EditProductDialogProps) {
+  const categories = useLiveQuery(() => db.categories.toArray()) || [];
+
   if (!product) return null;
 
   return (
@@ -49,7 +56,9 @@ export function EditProductDialog({ product, onSuccess, open, onOpenChange }: Ed
             name: product.name, 
             price: product.price, 
             stock: product.stock,
-            image: product.image_url || "" 
+            image: product.image_url || "",
+            category_id: product.category_id || "",
+            subcategory: product.subcategory || ""
           }}
           validationSchema={ProductSchema}
           onSubmit={async (values) => {
@@ -58,7 +67,9 @@ export function EditProductDialog({ product, onSuccess, open, onOpenChange }: Ed
                 name: values.name,
                 price: Number.parseFloat(String(values.price)),
                 stock: Number.parseInt(String(values.stock), 10),
-                image_url: values.image
+                image_url: values.image,
+                category_id: values.category_id,
+                subcategory: values.subcategory
               });
               toast.success("Product updated successfully");
               onOpenChange(false);
@@ -68,7 +79,13 @@ export function EditProductDialog({ product, onSuccess, open, onOpenChange }: Ed
             }
           }}
         >
-          {({ values, errors, touched }) => (
+          {({ values, errors, touched, setFieldValue }) => {
+            const selectedCategory = categories.find(c => c.id === values.category_id);
+            const subcategoryOptions = selectedCategory 
+              ? selectedCategory.subcategories.map(s => ({ label: s, value: s }))
+              : [];
+              
+            return (
             <Form className="space-y-4 pt-4">
               <div className="space-y-2">
                 <Label htmlFor="name">Product Name</Label>
@@ -96,6 +113,33 @@ export function EditProductDialog({ product, onSuccess, open, onOpenChange }: Ed
                 <ErrorMessage name="image" component="div" className="text-xs text-red-500" />
               </div>
 
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Category</Label>
+                  <Combobox 
+                    options={categories.map(c => ({ label: c.name, value: c.id }))}
+                    value={values.category_id}
+                    onChange={(val) => {
+                      setFieldValue("category_id", val);
+                      if (values.category_id !== val) {
+                        setFieldValue("subcategory", "");
+                      }
+                    }}
+                    placeholder="Select Category"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Subcategory</Label>
+                  <Combobox 
+                    options={subcategoryOptions}
+                    value={values.subcategory}
+                    onChange={(val) => setFieldValue("subcategory", val)}
+                    placeholder="Select Subcategory"
+                    emptyText={values.category_id ? "No subcategories found." : "Select category first."}
+                  />
+                </div>
+              </div>
+
               <div className="space-y-1">
                 <Label>Preview</Label>
                 <div className="h-40 w-full border rounded-lg bg-slate-50 flex items-center justify-center overflow-hidden">
@@ -111,7 +155,7 @@ export function EditProductDialog({ product, onSuccess, open, onOpenChange }: Ed
               </div>
               <Button type="submit" className="w-full bg-teal-600 hover:bg-teal-700">Update Product</Button>
             </Form>
-          )}
+          )}}
         </Formik>
       </DialogContent>
     </Dialog>

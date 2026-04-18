@@ -8,10 +8,14 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { ProductService } from "@/services/productService";
 
+import { db } from "@/core/db/dexie";
+
 interface ExcelImportItem {
   name: string;
   price: string | number;
   stock: string | number;
+  category?: string;
+  subcategory?: string;
   image?: string;
 }
 
@@ -24,8 +28,8 @@ interface ImportExcelDialogProps {
 export function ImportExcelDialog({ onSuccess, open, onOpenChange }: ImportExcelDialogProps) {
   const handleDownloadTemplate = () => {
     const template = [
-      { name: "Sample Product", price: 10.99, stock: 100, image: "https://i.ibb.co/..." },
-      { name: "Another Item", price: 5.5, stock: 50, image: "" },
+      { name: "Sample Product", price: 10.99, stock: 100, category: "Staples & Grains", subcategory: "Rice", image: "https://i.ibb.co/..." },
+      { name: "Another Item", price: 5.5, stock: 50, category: "Snacks & Namkeen", subcategory: "Chips", image: "" },
     ];
     const ws = XLSX.utils.json_to_sheet(template);
     const wb = XLSX.utils.book_new();
@@ -45,12 +49,20 @@ export function ImportExcelDialog({ onSuccess, open, onOpenChange }: ImportExcel
           const worksheet = workbook.Sheets[sheetName];
           const jsonData = XLSX.utils.sheet_to_json(worksheet) as ExcelImportItem[];
 
-          const validatedProducts = jsonData.map((item: ExcelImportItem) => ({
-            name: String(item.name || "").trim(),
-            price: Number.parseFloat(String(item.price)) || 0,
-            stock: Number.parseInt(String(item.stock), 10) || 0,
-            image_url: String(item.image || "").trim(),
-          })).filter(p => p.name && p.price > 0);
+          const categories = await db.categories.toArray();
+
+          const validatedProducts = jsonData.map((item: ExcelImportItem) => {
+            const catName = String(item.category || "").trim();
+            const cat = categories.find(c => c.name.toLowerCase() === catName.toLowerCase());
+            return {
+              name: String(item.name || "").trim(),
+              price: Number.parseFloat(String(item.price)) || 0,
+              stock: Number.parseInt(String(item.stock), 10) || 0,
+              category_id: cat?.id,
+              subcategory: String(item.subcategory || "").trim(),
+              image_url: String(item.image || "").trim(),
+            };
+          }).filter(p => p.name && p.price > 0);
 
           if (validatedProducts.length === 0) {
             toast.error("No valid products found in Excel sheet");

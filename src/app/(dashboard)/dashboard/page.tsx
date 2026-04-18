@@ -37,13 +37,13 @@ export default function DashboardPage() {
 
     setIsSyncing(true);
     const toastId = toast.loading("Syncing data to cloud...");
-    
+
     try {
       await syncEngine.syncNow();
-      
+
       // Since syncNow might stop if a task fails, we check again
       const remainingCount = await db.sync_queue.where('status').equals('pending').count();
-      
+
       if (remainingCount === 0) {
         toast.success("All data synced successfully!", { id: toastId });
       } else {
@@ -81,16 +81,16 @@ export default function DashboardPage() {
           <h2 className="text-3xl font-bold tracking-tight">Overview</h2>
           <p className="text-muted-foreground">Welcome back to your shop dashboard.</p>
         </div>
-        
+
         <div className="flex items-center gap-3">
           {pendingSyncCount > 0 && (
             <div className="text-xs font-medium px-2.5 py-1 bg-amber-100 text-amber-800 rounded-full animate-pulse border border-amber-200">
               {pendingSyncCount} items pending sync
             </div>
           )}
-          
-          <Button 
-            onClick={handleSync} 
+
+          <Button
+            onClick={handleSync}
             disabled={isSyncing}
             variant="outline"
             className={cn(

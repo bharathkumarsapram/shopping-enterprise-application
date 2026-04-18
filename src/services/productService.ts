@@ -11,13 +11,15 @@ export class ProductService {
     return await db.products.get(id);
   }
 
-  static async addProduct(name: string, price: number, image_url?: string) {
+  static async addProduct(name: string, price: number, image_url?: string, category_id?: string, subcategory?: string) {
     const newProduct: Product = {
       id: uuidv4(),
       name,
       price,
       image_url,
       stock: 0,
+      category_id,
+      subcategory,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       sync_status: 'pending_insert'
@@ -41,13 +43,15 @@ export class ProductService {
     return newProduct;
   }
 
-  static async bulkAddProducts(products: { name: string; price: number; image_url?: string; stock?: number }[]) {
+  static async bulkAddProducts(products: { name: string; price: number; image_url?: string; stock?: number; category_id?: string; subcategory?: string }[]) {
     const newProducts: Product[] = products.map(p => ({
       id: uuidv4(),
       name: p.name,
       price: p.price,
       image_url: p.image_url,
       stock: p.stock ?? 0,
+      category_id: p.category_id,
+      subcategory: p.subcategory,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       sync_status: 'pending_insert'
@@ -106,9 +110,20 @@ export class ProductService {
     const product = await db.products.get(id);
     if (!product) throw new Error("Product not found");
 
+    // Prevent deletion if sales exist
+    const salesCount = await db.sales.where('product_id').equals(id).count();
+    if (salesCount > 0) {
+      throw new Error("Cannot delete product with existing sales");
+    }
+
+    // Clear inventory if stock exists
+    if (product.stock > 0) {
+      await this.clearInventory(id);
+    }
+
+    // Delete product record
     await db.transaction('rw', db.products, db.sync_queue, async () => {
       await db.products.delete(id);
-      
       await db.sync_queue.add({
         id: uuidv4(),
         entity: 'products',
@@ -120,6 +135,59 @@ export class ProductService {
       });
     });
 
+    // Cleanup pending sync tasks referencing this product
+    await this.markPendingSyncTasksFailed(id);
+
     syncEngine.syncNow();
+  }
+
+  // Clear inventory for a product (set stock to 0) and queue update sync
+  static async clearInventory(productId: string) {
+    const product = await db.products.get(productId);
+    if (!product) throw new Error("Product not found");
+    if (product.stock === 0) return;
+
+    const updated = {
+      ...product,
+      stock: 0,
+      updated_at: new Date().toISOString(),
+      sync_status: 'pending_update' as const
+    };
+
+    await db.transaction('rw', db.products, db.sync_queue, async () => {
+      await db.products.put(updated);
+      await db.sync_queue.add({
+        id: uuidv4(),
+        entity: 'products',
+        operation: 'UPDATE',
+        payload: updated,
+        created_at: new Date().toISOString(),
+        status: 'pending',
+        retry_count: 0
+      });
+    });
+  }
+
+  // Mark pending sync tasks for stock_entries and sales referencing a product as failed and remove them
+  static async markPendingSyncTasksFailed(productId: string) {
+    // Update status to failed
+    await db.sync_queue
+      .where('entity')
+      .anyOf(['stock_entries', 'sales'])
+      .filter(task => {
+        const payload = task.payload as any;
+        return payload?.product_id === productId;
+      })
+      .modify({ status: 'failed' });
+
+    // Delete those tasks
+    await db.sync_queue
+      .where('entity')
+      .anyOf(['stock_entries', 'sales'])
+      .filter(task => {
+        const payload = task.payload as any;
+        return payload?.product_id === productId;
+      })
+      .delete();
   }
 }

@@ -9,9 +9,10 @@ interface ProductListProps {
   products: Product[];
   onEdit: (product: Product) => void;
   onDelete: (id: string) => void;
+  salesIds?: Set<string>;
 }
 
-export function ProductList({ products, onEdit, onDelete }: ProductListProps) {
+export function ProductList({ products, onEdit, onDelete, salesIds }: ProductListProps) {
   if (products.length === 0) {
     return (
       <Card className="py-12">
@@ -31,6 +32,7 @@ export function ProductList({ products, onEdit, onDelete }: ProductListProps) {
           product={product} 
           onEdit={onEdit} 
           onDelete={onDelete} 
+          hasSales={salesIds?.has(product.id)}
         />
       ))}
     </div>
