@@ -5,6 +5,21 @@ This project is an **Offline-First Point of Sale (POS) and Shop Management web a
 
 Sales teams and shop managers can record transactions, manage stock, and check product catalogs natively in the browser. Using a robust local-first architecture, all operations are processed instantly using IndexedDB and then automatically synchronized in the background to a Supabase cloud database when an internet connection is established.
 
+## ✨ Key Features & Recent Updates
+
+- **Offline-First Resilience**: Full read/write capabilities via Dexie.js (IndexedDB), with background synchronization to Supabase when online.
+- **Manual Sync Controls**: Dashboard includes a manual Sync button for on-demand cloud synchronization.
+- **Product Management**: 
+  - Full CRUD functionality (Add, Edit, Delete).
+  - External Image URL support (imgbb) to keep the local database lightweight.
+  - Relational Category and Subcategory taxonomy using strict foreign key IDs and Searchable Comboboxes.
+  - Safe deletion workflow (requires clearing inventory before deletion if stock or sales exist).
+- **Stock Management**: Track inventory levels, update stock, and edit product details seamlessly directly from the stock view.
+- **Sales & Checkout**: Seamless point-of-sale interface optimized for speed and accuracy.
+- **Localization**: Currency formatting is fully standardized to Indian Rupees (INR).
+- **Modular UI Architecture**: Built with Shadcn UI and custom components (like Comboboxes) located in feature-specific directories.
+- **AI-Assisted Development**: Standardized `.cursor/rules` configured for frontend, API, performance, security, and UX architectural consistency.
+
 ## 🏗 Architecture
 
 The application implements a Local-First/Offline-First synchronization pattern. The single point of truth for the UI is always the local IndexedDB, providing sub-millisecond response times and zero dependency on network state.
@@ -58,6 +73,8 @@ graph TD
 ## 📁 Directory Structure
 
 ```text
+.cursor/
+ └── rules/                      # AI Development rules (frontend, api, performance, etc.)
 src/
  ├── app/                        # Next.js App Router
  │    ├── (dashboard)/           # Authenticated application core
@@ -66,7 +83,8 @@ src/
  │    │    ├── sales/            # POS check-out interface
  │    │    └── stock/            # Inventory addition and tracking
  ├── components/                 # Reusable React components (Buttons, Inputs, Dialogs)
- │    └── ui/                    # Automatically generated Shadcn UI components
+ │    ├── ui/                    # Automatically generated Shadcn UI components
+ │    └── views/                 # Feature-specific modular components (e.g., products/)
  ├── core/                       # Core engine mechanics
  │    ├── db/                    # Dexie configuration (dexie.ts) and schema
  │    ├── sync/                  # The Background Sync Engine (syncEngine.ts)
@@ -75,7 +93,8 @@ src/
  └── services/                   # Controllers / Business Logic boundary
       ├── productService.ts      # Product retrieval rules
       ├── salesService.ts        # Checkout routing
-      └── stockService.ts        # Inventory mutations
+      ├── stockService.ts        # Inventory mutations
+      └── categoryService.ts     # Category and taxonomy management
 ```
 
 ## 🚀 Getting Started
